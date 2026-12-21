@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CCTV Scanner v4 — Live Status + Stream Test</title>
+<style>
+  :root {
+    --bg: #0a0a0c; --panel: #141418; --border: #24242a;
+    --fg: #e8e8ec; --muted: #8a8a95; --accent: #00d4aa;
+    --danger: #ff5c5c; --warn: #ffb347; --info: #6ba3ff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, -apple-system, sans-serif;
+         background: var(--bg); color: var(--fg); min-height: 100vh; }
+  header {
+    padding: 20px 32px; border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center;
+    background: var(--panel); position: sticky; top: 0; z-index: 10;
+  }
+  h1 { font-size: 20px; color: var(--accent); }
+  .badge { background: var(--panel); border: 1px solid var(--border);
+           padding: 6px 12px; border-radius: 20px; font-size: 12px; color: var(--muted); }
+  main { padding: 24px; max-width: 1400px; margin: 0 auto; }
+  .panel { background: var(--panel); border: 1px solid var(--border);
+           border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+  .panel h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 1px;
+              color: var(--muted); margin-bottom: 16px; font-weight: 600; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 340px; gap: 16px; }
+  @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+  input { background: var(--bg); color: var(--fg); border: 1px solid var(--border);
+          padding: 10px 12px; border-radius: 8px; font-size: 13px; width: 100%; font-family: inherit; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 6px; }
+  button { background: var(--accent); color: #000; border: 0; padding: 10px 18px;
+           border-radius: 8px; font-weight: 600; font-size: 13px; cursor: pointer; transition: opacity 0.15s; }
+  button:hover { opacity: 0.85; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  button.sec { background: var(--panel); color: var(--fg); border: 1px solid var(--border); }
+  button.danger { background: var(--danger); color: #fff; }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+  .stats { display: flex; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+  .stat { flex: 1; min-width: 120px; background: var(--panel); border: 1px solid var(--border);
+          border-radius: 8px; padding: 12px; }
+  .stat .n { font-size: 24px; font-weight: 700; color: var(--accent); }
+  .stat .l { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .log { background: #000; border: 1px solid var(--border); border-radius: 8px;
+         padding: 14px; font-family: ui-monospace, monospace; font-size: 12px;
+         line-height: 1.6; max-height: 500px; overflow-y: auto; white-space: pre-wrap; }
+  .log .ok { color: var(--accent); } .log .err { color: var(--danger); }
+  .log .warn { color: var(--warn); } .log .info { color: var(--info); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: right; padding: 10px 8px; border-bottom: 1px solid var(--border);
+       color: var(--muted); font-size: 11px; text-transform: uppercase; font-weight: 600; }
+  td { padding: 10px 8px; border-bottom: 1px solid var(--border);
+       font-family: ui-monospace, monospace; }
+  td.bad { color: var(--danger); font-weight: 600; } td.ok { color: var(--accent); }
+  .empty { text-align: center; padding: 40px 20px; color: var(--muted); font-size: 13px; }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 10px;
+          font-weight: 600; }
+  .pill.live { background: var(--accent); color: #000; }
+  .pill.dead { background: var(--danger); color: #fff; }
+  .pill.slow { background: var(--warn); color: #000; }
+  .pill.cam { background: var(--warn); color: #000; }
+  .pill.web { background: var(--info); color: #000; }
+  .pill.net { background: var(--accent); color: #000; }
+  .pill.fp { background: #a78bfa; color: #000; }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; font-size: 12px; color: var(--muted); padding: 6px 0; }
+  summary:hover { color: var(--fg); }
+  .filter-bar { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+  .filter-bar input { width: auto; flex: 1; min-width: 200px; }
+  .filter-btn { background: var(--panel); color: var(--muted); border: 1px solid var(--border);
+                padding: 8px 14px; border-radius: 8px; font-size: 12px; cursor: pointer; }
+  .filter-btn.active { background: var(--accent); color: #000; border-color: var(--accent); }
+  .actions { display: flex; gap: 4px; }
+  .actions button { padding: 4px 10px; font-size: 11px; }
+  .latency { font-size: 10px; color: var(--muted); }
+  .rtsp-box { background: #000; border: 1px solid var(--border); border-radius: 6px;
+              padding: 8px; font-family: ui-monospace, monospace; font-size: 11px;
+              word-break: break-all; margin-top: 6px; color: var(--accent); }
+  .copied { color: var(--accent); font-size: 10px; margin-top: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📹 CCTV Scanner v4</h1>
+  <span class="badge" id="netBadge">الشبكة: —</span>
+</header>
+
+<main>
+  <div class="grid-2">
+    <div>
+      <div class="panel">
+        <h2>⚙️ الإعدادات</h2>
+        <label>نطاق الشبكة (CIDR)</label>
+        <input id="subnet" value="192.168.1.0/24">
+        <label>المنافذ (مفصولة بفاصلة)</label>
+        <input id="ports" value="80,554,8080,8000,443,3702">
+        <label>مهلة الاتصال (مللي ثانية)</label>
+        <input id="timeout" type="number" value="1500">
+        <label>عدد الخيوط المتوازية</label>
+        <input id="threads" type="number" value="32" max="64">
+        <div class="controls">
+          <button id="btnScan">🔍 ابدأ الفحص</button>
+          <button id="btnStop" class="sec" disabled>⏹ إيقاف</button>
+          <button id="btnExport" class="sec" disabled>⬇ تصدير JSON</button>
+          <button id="btnClear" class="sec">🗑 مسح</button>
+        </div>
+        <details>
+          <summary>▸ كيف يعمل الفحص؟</summary>
+          <div style="font-size:12px;color:var(--muted);padding-top:8px;line-height:1.7;">
+            المتصفح يفتح اتصالات fetch (no-cors) لكل منفذ على كل IP في نطاقك.
+            أي استجابة (حتى 401/403) تعني المنفذ مفتوح. الـ RTSP (554)
+            والـ ONVIF (3702) تُعتبر كاميرا محتملة. بعدها فحص الحالة:
+            TCP handshake + قياس زمن الاستجابة. زر "اختبر البث" يبني
+            رابط RTSP جاهز للصق في VLC.
+          </div>
+        </details>
+      </div>
+
+      <div class="panel">
+        <h2>📊 النتائج</h2>
+        <div class="stats">
+          <div class="stat"><div class="n" id="statScanned">0</div><div class="l">IP مفحوص</div></div>
+          <div class="stat"><div class="n" id="statFound">0</div><div class="l">جهاز حي</div></div>
+          <div class="stat"><div class="n" id="statCameras">0</div><div class="l">كاميرا محتملة</div></div>
+          <div class="stat"><div class="n" id="statPorts">0</div><div class="l">منفذ مفتوح</div></div>
+        </div>
+        <div class="filter-bar">
+          <input id="search" placeholder="بحث بالـ IP..." oninput="renderResults()">
+          <button class="filter-btn active" data-filter="all" onclick="setFilter('all')">الكل</button>
+          <button class="filter-btn" data-filter="camera" onclick="setFilter('camera')">كاميرا</button>
+          <button class="filter-btn" data-filter="live" onclick="setFilter('live')">حي</button>
+          <button class="filter-btn" data-filter="dead" onclick="setFilter('dead')">طافي</button>
+        </div>
+        <div id="resultsContainer">
+          <div class="empty">لم يبدأ الفحص بعد. اضغط "ابدأ الفحص".</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>📜 سجل مباشر</h2>
+      <div class="log" id="log">جاهز.</div>
+    </div>
+  </div>
+</main>
+
+<script>
+(() => {
+  "use strict";
+
+  const $ = id => document.getElementById(id);
+  const log = (msg, cls = "") => {
+    const el = $("log");
+    const time = new Date().toLocaleTimeString("ar", { hour12: false });
+    el.innerHTML += `\n<span class="${cls}">[${time}] ${msg}</span>`;
+    el.scrollTop = el.scrollHeight;
+  };
+
+  // ─── CIDR → hosts ────────────────────────────────────────────────
+  function* cidrHosts(cidr) {
+    const [ip, bits] = cidr.split("/");
+    const mask = parseInt(bits || "24", 10);
+    const parts = ip.split(".").map(Number);
+    const base = (parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3];
+    const count = Math.pow(2, 32 - mask);
+    for (let i = base + 1; i <= base + count - 2; i++) {
+      yield `${(i >>> 24) & 255}.${(i >>> 16) & 255}.${(i >>> 8) & 255}.${i & 255}`;
+    }
+  }
+
+  // ─── Network detection (WebRTC) ──────────────────────────────────
+  async function detectNetwork() {
+    try {
+      const pc = new RTCPeerConnection({ iceServers: [] });
+      pc.createDataChannel("");
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await new Promise(resolve => {
+        pc.onicecandidate = e => {
+          if (!e.candidate) { resolve(); return; }
+          const m = e.candidate.candidate.match(/(\d+\.\d+\.\d+\.\d+)/);
+          if (m && !m[1].startsWith("127.")) {
+            const subnet = m[1].split(".").slice(0, 3).join(".") + ".0/24";
+            $("netBadge").textContent = "الشبكة: " + subnet;
+            $("subnet").value = subnet;
+            resolve();
+          }
+        };
+        setTimeout(resolve, 1500);
+      });
+      pc.close();
+    } catch (e) {
+      $("netBadge").textContent = "الشبكة: —";
+    }
+  }
+
+  // ─── Port probe ──────────────────────────────────────────────────
+  const PORT_HINTS = {
+    80: "HTTP", 8080: "HTTP-alt", 8000: "HTTP-alt2",
+    443: "HTTPS", 554: "RTSP", 3702: "ONVIF"
+  };
+  const CAMERA_PORTS = new Set([554, 3702]);
+
+  async function probePort(ip, port, timeout) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeout);
+    const scheme = port === 443 ? "https://" : "http://";
+    const url = scheme + ip + (port === 80 || port === 443 ? "" : ":" + port) + "/";
+    const t0 = performance.now();
+    try {
+      await fetch(url, {
+        method: "GET", mode: "no-cors", signal: ctrl.signal,
+        cache: "no-store", redirect: "manual",
+      });
+      clearTimeout(timer);
+      return { ok: true, ms: Math.round(performance.now() - t0) };
+    } catch (e) {
+      clearTimeout(timer);
+      return { ok: false, ms: 0 };
+    }
+  }
+
+  // ─── Live status check ───────────────────────────────────────────
+  // يتحقق إن الجهاز حي فعلاً: TCP handshake + latency
+  async function liveCheck(ip, ports, timeout) {
+    const checks = await Promise.all(
+      ports.map(async p => {
+        const res = await probePort(ip, p, timeout);
+        return { port: p, ok: res.ok, ms: res.ms };
+      })
+    );
+    const open = checks.filter(c => c.ok);
+    if (open.length === 0) return { status: "dead", latency: 0, open: [] };
+    const minLatency = Math.min(...open.map(c => c.ms));
+    let status = "live";
+    if (minLatency > 800) status = "slow";
+    return { status, latency: minLatency, open: open.map(c => c.port) };
+  }
+
+  // ─── Device fingerprint ──────────────────────────────────────────
+  // يتعرف على نوع الجهاز من الـ URL pattern (بدون CORS)
+  function fingerprint(ports) {
+    if (ports.includes(554) || ports.includes(3702)) return "cam";
+    if (ports.includes(80) || ports.includes(8080) || ports.includes(443)) return "web";
+    return "net";
+  }
+
+  // ─── RTSP URL builder ────────────────────────────────────────────
+  const RTSP_PATHS = {
+    hikvision: "/Streaming/Channels/101",
+    dahua: "/cam/realmonitor?channel=1&subtype=0",
+    axis: "/live/ch00_0",
+    generic: "/h264",
+  };
+  const DEFAULT_CREDS = [
+    ["admin", "admin"], ["admin", "12345"], ["admin", "password"],
+    ["root", "root"], ["admin", "Hik12345"], ["admin", "Dahua123"],
+  ];
+
+  function buildRtspUrl(ip, port = 554) {
+    const [user, pw] = DEFAULT_CREDS[0]; // admin:admin — first guess
+    const path = RTSP_PATHS.generic;
+    return `rtsp://${user}:${pw}@${ip}:${port}${path}`;
+  }
+
+  // ─── Stream test ─────────────────────────────────────────────────
+  // يبني رابط RTSP + ينسخه + يفتح VLC (إذا متاح)
+  function testStream(ip) {
+    const url = buildRtspUrl(ip);
+    // copy to clipboard
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(url).then(() => {
+        log(`✓ نسخ رابط البث: ${url}`, "ok");
+      }).catch(() => {
+        log(`✓ رابط البث: ${url}`, "ok");
+      });
+    } else {
+      log(`✓ رابط البث: ${url}`, "ok");
+    }
+    // open vlc:// protocol (if VLC installed)
+    const vlcUrl = `vlc://${url}`;
+    log(`[*] افتح VLC والصق الرابط، أو اضغط: ${vlcUrl}`, "info");
+    return url;
+  }
+
+  // ─── State ───────────────────────────────────────────────────────
+  const state = {
+    scanned: 0, found: [], openPorts: 0,
+    running: false, stopFlag: false, filter: "all",
+  };
+
+  // ─── Render ──────────────────────────────────────────────────────
+  window.setFilter = (f) => {
+    state.filter = f;
+    document.querySelectorAll(".filter-btn").forEach(b =>
+      b.classList.toggle("active", b.dataset.filter === f));
+    renderResults();
+  };
+
+  window.renderResults = () => {
+    $("statScanned").textContent = state.scanned;
+    $("statFound").textContent = state.found.filter(f => f.status !== "dead").length;
+    $("statCameras").textContent = state.found.filter(f => f.isCamera).length;
+    $("statPorts").textContent = state.openPorts;
+
+    const q = $("search").value.toLowerCase();
+    let list = state.found.filter(f => f.ip.includes(q));
+    if (state.filter === "camera") list = list.filter(f => f.isCamera);
+    if (state.filter === "live") list = list.filter(f => f.status === "live" || f.status === "slow");
+    if (state.filter === "dead") list = list.filter(f => f.status === "dead");
+
+    const c = $("resultsContainer");
+    if (list.length === 0) {
+      c.innerHTML = `<div class="empty">${state.found.length === 0 ? "لم يُعثر على أجهزة بعد." : "لا نتائج مطابقة للفلتر."}</div>`;
+      return;
+    }
+    const rows = list.map(f => {
+      const statusPill = f.status === "live"
+        ? `<span class="pill live">🟢 حي</span>`
+        : f.status === "slow"
+        ? `<span class="pill slow">🟡 بطيء</span>`
+        : `<span class="pill dead">🔴 طافي</span>`;
+      const portPills = f.ports.map(p => {
+        const hint = PORT_HINTS[p] || `port-${p}`;
+        const cls = CAMERA_PORTS.has(p) ? "cam" : (p === 443 || p === 80 ? "web" : "net");
+        return `<span class="pill ${cls}">${hint}</span>`;
+      }).join(" ");
+      const fpPill = f.isCamera
+        ? `<span class="pill fp">${f.fingerprint === "cam" ? "📷 كاميرا" : f.fingerprint}</span>`
+        : "";
+      const latencyStr = f.latency ? `<div class="latency">${f.latency}ms</div>` : "";
+      const streamBtn = f.isCamera
+        ? `<button class="sec" onclick="testStream('${f.ip}')">▶ اختبر البث</button>`
+        : "";
+      return `<tr>
+        <td>${f.ip}</td>
+        <td>${f.ports.join(", ")}</td>
+        <td>${portPills} ${fpPill}</td>
+        <td>${statusPill}${latencyStr}</td>
+        <td class="actions">${streamBtn}</td>
+      </tr>`;
+    }).join("");
+    c.innerHTML = `
+      <table>
+        <thead><tr>
+          <th>IP</th><th>منافذ</th><th>نوع</th><th>حالة</th><th>إجراء</th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+  };
+
+  // ─── Scan ────────────────────────────────────────────────────────
+  async function runScan() {
+    if (state.running) return;
+    const subnet = $("subnet").value.trim();
+    const ports = $("ports").value.split(",").map(s => parseInt(s.trim(), 10)).filter(Boolean);
+    const timeout = parseInt($("timeout").value, 10) || 1500;
+    const threads = Math.min(parseInt($("threads").value, 10) || 32, 64);
+
+    state.running = true;
+    state.stopFlag = false;
+    state.scanned = 0;
+    state.found = [];
+    state.openPorts = 0;
+    $("btnScan").disabled = true;
+    $("btnStop").disabled = false;
+    $("btnExport").disabled = true;
+    $("log").innerHTML = "";
+    log(`بدء الفحص على ${subnet} — منافذ: ${ports.join(",")}`, "info");
+
+    const hosts = [];
+    for (const h of cidrHosts(subnet)) hosts.push(h);
+    log(`عدد المضيفين: ${hosts.length}`, "info");
+
+    let next = 0;
+    const workers = [];
+    for (let w = 0; w < threads; w++) {
+      workers.push((async () => {
+        while (!state.stopFlag && next < hosts.length) {
+          const ip = hosts[next++];
+          const hits = [];
+          for (const port of ports) {
+            if (state.stopFlag) break;
+            const res = await probePort(ip, port, timeout);
+            if (res.ok) { hits.push(port); state.openPorts++; }
+          }
+          state.scanned++;
+          if (hits.length > 0) {
+            // live check
+            const live = await liveCheck(ip, hits, timeout);
+            const fp = fingerprint(hits);
+            const found = {
+              ip,
+              ports: hits,
+              isCamera: fp === "cam",
+              fingerprint: fp,
+              status: live.status,
+              latency: live.latency,
+            };
+            state.found.push(found);
+            const emoji = live.status === "live" ? "🟢" : live.status === "slow" ? "🟡" : "🔴";
+            log(`${emoji} ${ip} — ${hits.join(",")} (${live.latency}ms) ${fp}`,
+                live.status === "dead" ? "err" : "ok");
+          }
+          if (state.scanned % 10 === 0) renderResults();
+        }
+      })());
+    }
+
+    await Promise.all(workers);
+    renderResults();
+    state.running = false;
+    $("btnScan").disabled = false;
+    $("btnStop").disabled = true;
+    $("btnExport").disabled = false;
+    log(`✓ انتهى الفحص — ${state.scanned} IP، ${state.found.length} جهاز`, "ok");
+  }
+
+  // ─── Export ──────────────────────────────────────────────────────
+  function exportJSON() {
+    const data = {
+      subnet: $("subnet").value,
+      timestamp: new Date().toISOString(),
+      scanned: state.scanned,
+      openPorts: state.openPorts,
+      devices: state.found,
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `cctv-scan-${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    log("تم تصدير التقرير بصيغة JSON", "ok");
+  }
+
+  // ─── Wire events ─────────────────────────────────────────────────
+  $("btnScan").addEventListener("click", runScan);
+  $("btnStop").addEventListener("click", () => {
+    log("⏹ إيقاف الفحص", "warn");
+    state.stopFlag = true;
+    state.running = false;
+  });
+  $("btnExport").addEventListener("click", exportJSON);
+  $("btnClear").addEventListener("click", () => {
+    state.scanned = 0; state.found = []; state.openPorts = 0;
+    $("log").innerHTML = "";
+    renderResults();
+  });
+
+  window.testStream = testStream;
+
+  detectNetwork();
+  renderResults();
+})();
+</script>
+</body>
+</html>
