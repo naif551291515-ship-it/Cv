@@ -1,0 +1,295 @@
+<!-- FILE 4: cctv_v11_tools.html -->
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CCTV v11 — Tools</title>
+<style>
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:system-ui,sans-serif; background:#0a0a0c; color:#e8e8ec; padding:16px; }
+  h1 { font-size:18px; color:#00d4aa; margin-bottom:12px; }
+  .panel { background:#141418; border:1px solid #24242a; border-radius:9px; padding:14px; margin-bottom:10px; }
+  .panel h2 { font-size:12px; text-transform:uppercase; color:#8a8a95; margin-bottom:10px; letter-spacing:1px; }
+  .bar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
+  input { background:#0a0a0c; color:#e8e8ec; border:1px solid #24242a; padding:8px 10px; border-radius:6px; font-size:13px; flex:1; min-width:120px; }
+  button { background:#00d4aa; color:#000; border:0; padding:9px 14px; border-radius:6px; font-weight:600; font-size:13px; cursor:pointer; }
+  button:disabled { opacity:0.4; }
+  button.sec { background:#141418; color:#e8e8ec; border:1px solid #24242a; }
+  button.purple { background:#a78bfa; color:#000; }
+  button.danger { background:#ff5c5c; color:#fff; }
+  .log { background:#000; border:1px solid #24242a; border-radius:6px; padding:8px; font-family:ui-monospace,monospace; font-size:10px; line-height:1.5; max-height:150px; overflow-y:auto; white-space:pre-wrap; }
+  .log .ok { color:#00d4aa; } .log .err { color:#ff5c5c; } .log .warn { color:#ffb347; }
+  .log .info { color:#6ba3ff; } .log .purple { color:#a78bfa; }
+  .empty { text-align:center; padding:20px; color:#8a8a95; font-size:12px; }
+  #map { width:100%; height:350px; border-radius:8px; margin-top:10px; }
+  video { width:100%; max-width:600px; border-radius:8px; background:#000; display:block; margin-top:10px; }
+  #gpsInfo { font-size:12px; color:#8a8a95; margin-top:6px; }
+  .history-row { background:#0a0a0c; border:1px solid #24242a; border-radius:6px; padding:8px; margin-bottom:4px; font-size:11px; font-family:ui-monospace,monospace; }
+</style>
+</head>
+<body>
+<h1>🧰 CCTV v11 — Tools</h1>
+
+<div class="panel">
+  <h2>📍 GPS + Map</h2>
+  <div class="bar">
+    <button id="btnGps" class="purple">📍 جلب GPS</button>
+    <button id="btnMap" class="sec">🗺 عرض الخريطة</button>
+  </div>
+  <div id="gpsInfo">—</div>
+  <div id="map"></div>
+</div>
+
+<div class="panel">
+  <h2>📷 WebRTC Stream</h2>
+  <div class="bar">
+    <button id="btnStartCam">📷 كاميرا iPhone</button>
+    <button id="btnStopCam" class="sec" disabled>⏹</button>
+    <button id="btnRtcSend" class="purple">📤 إرسال</button>
+    <button id="btnRtcRecv" class="purple">📥 استقبال</button>
+  </div>
+  <label style="font-size:11px;color:#8a8a95;display:block;margin-top:8px">Room ID</label>
+  <input id="rtcRoom" value="cctv-room-1">
+  <video id="localVideo" autoplay playsinline muted></video>
+  <video id="remoteVideo" autoplay playsinline></video>
+</div>
+
+<div class="panel">
+  <h2>🥽 AR Overlay</h2>
+  <div class="bar">
+    <button id="btnAR" class="purple">🥽 ابدأ AR</button>
+    <button id="btnARStop" class="sec" disabled>⏹</button>
+  </div>
+  <div style="position:relative">
+    <video id="arVideo" autoplay playsinline style="width:100%;max-width:600px;border-radius:8px;background:#000"></video>
+    <div id="arOverlay" style="position:absolute;top:0;left:0;pointer-events:none;width:100%;max-width:600px"></div>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>💾 Storage (localStorage)</h2>
+  <div class="bar">
+    <button id="btnSave" class="purple">💾 حفظ النتائج</button>
+    <button id="btnLoad" class="sec">📂 تحميل</button>
+    <button id="btnHistory" class="sec">📜 History</button>
+    <button id="btnClear" class="danger">🗑 مسح</button>
+  </div>
+  <div id="history"><div class="empty">لا history بعد.</div></div>
+</div>
+
+<div class="panel">
+  <h2>Log</h2>
+  <div class="log" id="log">جاهز.</div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const log = (msg, cls = "") => {
+    const el = $("log");
+    const t = new Date().toLocaleTimeString("ar", { hour12: false });
+    el.innerHTML += `\n<span class="${cls}">[${t}] ${msg}</span>`;
+    el.scrollTop = el.scrollHeight;
+  };
+
+  // ─── GPS + Map ─────────────────────────────────────────────────
+  function renderMap(lat, lon) {
+    const c = $("map");
+    c.innerHTML = `<iframe style="width:100%;height:100%;border:0;border-radius:8px"
+      src="https://www.openstreetmap.org/export/embed.html?bbox=${lon-0.01}%2C${lat-0.01}%2C${lon+0.01}%2C${lat+0.01}&layer=mapnik&marker=${lat}%2C${lon}"></iframe>`;
+  }
+
+  function getGps() {
+    if (!navigator.geolocation) {
+      log("[GPS] غير مدعوم", "err");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        const { latitude, longitude, accuracy } = pos.coords;
+        $("gpsInfo").textContent = `📍 ${latitude.toFixed(6)}, ${longitude.toFixed(6)} (±${Math.round(accuracy)}m)`;
+        log(`[GPS] ${latitude}, ${longitude}`, "ok");
+        renderMap(latitude, longitude);
+      },
+      err => log(`[GPS] ${err.message}`, "err"),
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  }
+
+  // ─── WebRTC Stream ─────────────────────────────────────────────
+  let localStream = null;
+  async function startCam() {
+    try {
+      localStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment" }, audio: false
+      });
+      $("localVideo").srcObject = localStream;
+      $("btnStopCam").disabled = false;
+      log("[cam] started", "ok");
+    } catch (e) {
+      log(`[cam] ${e.message}`, "err");
+    }
+  }
+
+  function stopCam() {
+    if (localStream) {
+      localStream.getTracks().forEach(t => t.stop());
+      localStream = null;
+      $("localVideo").srcObject = null;
+      $("btnStopCam").disabled = true;
+      log("[cam] stopped", "ok");
+    }
+  }
+
+  async function startRtc(sender) {
+    const room = $("rtcRoom").value || "default";
+    try {
+      const pc = new RTCPeerConnection({
+        iceServers: [{ urls: "stun:stun.l.google.com:19302" }]
+      });
+      if (sender && localStream) {
+        localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+      }
+      pc.onicecandidate = e => {
+        if (!e.candidate) return;
+        const key = `rtc:${room}:cand`;
+        const list = JSON.parse(localStorage.getItem(key) || "[]");
+        list.push(e.candidate);
+        localStorage.setItem(key, JSON.stringify(list));
+      };
+      pc.ontrack = e => {
+        $("remoteVideo").srcObject = e.streams[0];
+        log("[RTC] remote stream", "ok");
+      };
+      if (sender) {
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        localStorage.setItem(`rtc:${room}:offer`, JSON.stringify(offer));
+        log(`[RTC] offer → room ${room}`, "ok");
+      } else {
+        const offerStr = localStorage.getItem(`rtc:${room}:offer`);
+        if (!offerStr) { log("[RTC] لا يوجد offer", "err"); return; }
+        const offer = JSON.parse(offerStr);
+        await pc.setRemoteDescription(offer);
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        localStorage.setItem(`rtc:${room}:answer`, JSON.stringify(answer));
+        log(`[RTC] answer ← room ${room}`, "ok");
+      }
+    } catch (e) {
+      log(`[RTC] ${e.message}`, "err");
+    }
+  }
+
+  // ─── AR Overlay ────────────────────────────────────────────────
+  let arStream = null;
+  async function startAR() {
+    try {
+      arStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment" }, audio: false
+      });
+      $("arVideo").srcObject = arStream;
+      $("btnARStop").disabled = false;
+      log("[AR] started", "ok");
+      renderAR();
+    } catch (e) {
+      log(`[AR] ${e.message}`, "err");
+    }
+  }
+
+  function stopAR() {
+    if (arStream) {
+      arStream.getTracks().forEach(t => t.stop());
+      arStream = null;
+      $("arVideo").srcObject = null;
+      $("arOverlay").innerHTML = "";
+      $("btnARStop").disabled = true;
+      log("[AR] stopped", "ok");
+    }
+  }
+
+  function renderAR() {
+    const overlay = $("arOverlay");
+    const saved = JSON.parse(localStorage.getItem("cctv_devices") || "[]");
+    if (saved.length === 0) {
+      overlay.innerHTML = `<div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:#fff;background:rgba(0,0,0,0.6);padding:10px;border-radius:6px;font-size:12px">لا أجهزة محفوظة — احفظ نتائج scan أولاً</div>`;
+      return;
+    }
+    overlay.innerHTML = saved.map((d, i) => {
+      const top = 10 + (i % 5) * 18;
+      const left = (i % 3) * 30 + 15;
+      return `<div style="position:absolute;top:${top}%;left:${left}%;background:rgba(0,212,170,0.85);color:#000;padding:4px 8px;border-radius:4px;font-size:10px;font-weight:600">${d.ip}</div>`;
+    }).join("");
+  }
+
+  // ─── Storage ───────────────────────────────────────────────────
+  function saveResults() {
+    const data = {
+      timestamp: new Date().toISOString(),
+      gps: $("gpsInfo").textContent,
+      devices: JSON.parse(localStorage.getItem("cctv_devices") || "[]"),
+    };
+    const history = JSON.parse(localStorage.getItem("cctv_history") || "[]");
+    history.push(data);
+    localStorage.setItem("cctv_history", JSON.stringify(history.slice(-20)));
+    log(`[storage] saved (${history.length} entries)`, "ok");
+    renderHistory();
+  }
+
+  function loadResults() {
+    const data = localStorage.getItem("cctv_devices");
+    if (!data) { log("[storage] لا يوجد بيانات", "warn"); return; }
+    const devices = JSON.parse(data);
+    log(`[storage] ${devices.length} جهاز`, "ok");
+  }
+
+  function renderHistory() {
+    const history = JSON.parse(localStorage.getItem("cctv_history") || "[]");
+    const c = $("history");
+    if (history.length === 0) {
+      c.innerHTML = `<div class="empty">لا history بعد.</div>`;
+      return;
+    }
+    c.innerHTML = history.slice(-10).reverse().map(h => `
+      <div class="history-row">
+        <div>${new Date(h.timestamp).toLocaleString("ar")}</div>
+        <div style="color:#8a8a95">${h.devices.length} جهاز · ${h.gps || "—"}</div>
+      </div>
+    `).join("");
+  }
+
+  function clearStorage() {
+    localStorage.removeItem("cctv_history");
+    localStorage.removeItem("cctv_devices");
+    localStorage.removeItem("rtc:cctv-room-1:offer");
+    localStorage.removeItem("rtc:cctv-room-1:answer");
+    localStorage.removeItem("rtc:cctv-room-1:cand");
+    log("[storage] cleared", "ok");
+    renderHistory();
+  }
+
+  // ─── Wire ──────────────────────────────────────────────────────
+  $("btnGps").addEventListener("click", getGps);
+  $("btnMap").addEventListener("click", () => {
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(p => renderMap(p.coords.latitude, p.coords.longitude));
+    }
+  });
+  $("btnStartCam").addEventListener("click", startCam);
+  $("btnStopCam").addEventListener("click", stopCam);
+  $("btnRtcSend").addEventListener("click", () => startRtc(true));
+  $("btnRtcRecv").addEventListener("click", () => startRtc(false));
+  $("btnAR").addEventListener("click", startAR);
+  $("btnARStop").addEventListener("click", stopAR);
+  $("btnSave").addEventListener("click", saveResults);
+  $("btnLoad").addEventListener("click", loadResults);
+  $("btnHistory").addEventListener("click", renderHistory);
+  $("btnClear").addEventListener("click", clearStorage);
+
+  renderHistory();
+})();
+</script>
+</body>
+</html>
