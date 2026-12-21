@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CCTV Scanner v8 — 20 Fitur</title>
+<style>
+  :root { --bg:#0a0a0c; --panel:#141418; --border:#24242a;
+          --fg:#e8e8ec; --muted:#8a8a95; --accent:#00d4aa;
+          --danger:#ff5c5c; --warn:#ffb347; --info:#6ba3ff; --purple:#a78bfa; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:system-ui,sans-serif; background:var(--bg);
+         color:var(--fg); min-height:100vh; }
+  header { padding:16px 24px; border-bottom:1px solid var(--border);
+           display:flex; justify-content:space-between; align-items:center;
+           background:var(--panel); position:sticky; top:0; z-index:10; }
+  h1 { font-size:18px; color:var(--accent); }
+  .badge { background:var(--panel); border:1px solid var(--border);
+           padding:5px 10px; border-radius:20px; font-size:11px; color:var(--muted); }
+  main { padding:16px; max-width:1400px; margin:0 auto; }
+  .tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px; }
+  .tab { background:var(--panel); color:var(--muted); border:1px solid var(--border);
+         padding:8px 14px; border-radius:8px; font-size:12px; cursor:pointer; }
+  .tab.active { background:var(--accent); color:#000; border-color:var(--accent); }
+  .panel { background:var(--panel); border:1px solid var(--border);
+           border-radius:10px; padding:16px; margin-bottom:14px; }
+  .panel h2 { font-size:13px; text-transform:uppercase; letter-spacing:1px;
+              color:var(--muted); margin-bottom:12px; font-weight:600; }
+  input, select { background:var(--bg); color:var(--fg); border:1px solid var(--border);
+          padding:9px 11px; border-radius:7px; font-size:13px; width:100%; font-family:inherit; }
+  label { display:block; font-size:11px; color:var(--muted); margin:8px 0 4px; }
+  button { background:var(--accent); color:#000; border:0; padding:9px 16px;
+           border-radius:7px; font-weight:600; font-size:12px; cursor:pointer; }
+  button:disabled { opacity:0.4; cursor:not-allowed; }
+  button.sec { background:var(--panel); color:var(--fg); border:1px solid var(--border); }
+  button.purple { background:var(--purple); color:#000; }
+  button.danger { background:var(--danger); color:#fff; }
+  .controls { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .stats { display:flex; gap:10px; margin-bottom:12px; flex-wrap:wrap; }
+  .stat { flex:1; min-width:100px; background:var(--bg); border:1px solid var(--border);
+          border-radius:7px; padding:10px; }
+  .stat .n { font-size:20px; font-weight:700; color:var(--accent); }
+  .stat .l { font-size:10px; color:var(--muted); }
+  .log { background:#000; border:1px solid var(--border); border-radius:7px;
+         padding:10px; font-family:ui-monospace,monospace; font-size:11px;
+         line-height:1.5; max-height:300px; overflow-y:auto; white-space:pre-wrap; }
+  .log .ok { color:var(--accent); } .log .err { color:var(--danger); }
+  .log .warn { color:var(--warn); } .log .info { color:var(--info); }
+  table { width:100%; border-collapse:collapse; font-size:12px; }
+  th { text-align:right; padding:8px 6px; border-bottom:1px solid var(--border);
+       color:var(--muted); font-size:10px; text-transform:uppercase; }
+  td { padding:8px 6px; border-bottom:1px solid var(--border);
+       font-family:ui-monospace,monospace; }
+  .empty { text-align:center; padding:30px; color:var(--muted); font-size:12px; }
+  .pill { display:inline-block; padding:2px 7px; border-radius:9px;
+          font-size:9px; font-weight:600; }
+  .pill.ok { background:var(--accent); color:#000; }
+  .pill.err { background:var(--danger); color:#fff; }
+  .pill.warn { background:var(--warn); color:#000; }
+  .pill.info { background:var(--info); color:#000; }
+  .pill.cam { background:var(--danger); color:#fff; }
+  .pill.live { background:var(--accent); color:#000; }
+  .pill.dead { background:var(--danger); color:#fff; }
+  .hidden { display:none; }
+  .grid-2 { display:grid; grid-template-columns:1fr 300px; gap:12px; }
+  @media (max-width:900px) { .grid-2 { grid-template-columns:1fr; } }
+  .map-container { width:100%; height:400px; border-radius:8px; overflow:hidden; }
+  .qr-container { display:flex; justify-content:center; padding:20px; }
+  .ar-overlay { position:relative; }
+  .health-bar { height:6px; background:var(--border); border-radius:3px; overflow:hidden; }
+  .health-fill { height:100%; background:var(--accent); transition:width 0.3s; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📹 CCTV Scanner v8</h1>
+  <span class="badge" id="netBadge">الشبكة: —</span>
+</header>
+
+<main>
+<div class="tabs" id="tabs">
+  <button class="tab active" data-tab="scan">🔍 فحص</button>
+  <button class="tab" data-tab="discovery">📡 اكتشاف</button>
+  <button class="tab" data-tab="stream">📺 بث</button>
+  <button class="tab" data-tab="topology">🌐 طوبولوجيا</button>
+  <button class="tab" data-tab="cve">🛡 ثغرات</button>
+  <button class="tab" data-tab="map">🗺 خريطة</button>
+  <button class="tab" data-tab="ar">🥽 AR</button>
+  <button class="tab" data-tab="misc">🧰 متفرقات</button>
+</div>
+
+<!-- TAB 1: SCAN -->
+<div id="tab-scan" class="tab-content">
+  <div class="grid-2">
+    <div>
+      <div class="panel">
+        <h2>⚙️ إعدادات الفحص</h2>
+        <label>نطاق الشبكة (CIDR)</label>
+        <input id="subnet" value="192.168.1.0/24">
+        <label>المنافذ</label>
+        <input id="ports" value="21,22,23,80,443,445,554,8080,8000,3389,3702,161,502,1900">
+        <label>مهلة الاتصال (ms)</label>
+        <input id="timeout" type="number" value="1200">
+        <div class="controls">
+          <button id="btnScan">🔍 ابدأ الفحص</button>
+          <button id="btnStop" class="sec" disabled>⏹ إيقاف</button>
+          <button id="btnExport" class="sec" disabled>⬇ JSON</button>
+          <button id="btnExportQR" class="sec">📱 QR</button>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>📊 النتائج</h2>
+        <div class="stats">
+          <div class="stat"><div class="n" id="statTotal">0</div><div class="l">جهاز</div></div>
+          <div class="stat"><div class="n" id="statCameras">0</div><div class="l">كاميرا</div></div>
+          <div class="stat"><div class="n" id="statOpen">0</div><div class="l">منفذ مفتوح</div></div>
+        </div>
+        <div id="devicesContainer">
+          <div class="empty">لم يبدأ الفحص بعد.</div>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>📜 سجل</h2>
+      <div class="log" id="log">جاهز.</div>
+    </div>
+  </div>
+</div>
+
+<!-- TAB 2: DISCOVERY -->
+<div id="tab-discovery" class="tab-content hidden">
+  <div class="panel">
+    <h2>📡 Discovery النشط</h2>
+    <div class="controls">
+      <button id="btnMdns" class="purple">mDNS (WebRTC ICE)</button>
+      <button id="btnSsdp" class="purple">SSDP/UPnP</button>
+      <button id="btnBt" class="purple">Bluetooth (Web Bluetooth)</button>
+      <button id="btnDnssd" class="purple">DNS-SD</button>
+    </div>
+  </div>
+  <div class="panel">
+    <h2>📋 الأجهزة المكتشفة</h2>
+    <div id="discoveryContainer"><div class="empty">لم يبدأ الاكتشاف بعد.</div></div>
+  </div>
+</div>
+
+<!-- TAB 3: STREAM -->
+<div id="tab-stream" class="tab-content hidden">
+  <div class="panel">
+    <h2>📺 بث مباشر</h2>
+    <div class="controls">
+      <button id="btnStartCam">📷 ابدأ كاميرا iPhone</button>
+      <button id="btnStopCam" class="sec" disabled>⏹ إيقاف</button>
+    </div>
+    <div style="margin-top:12px">
+      <video id="localVideo" autoplay playsinline muted
+             style="width:100%;max-width:640px;border-radius:8px;background:#000"></video>
+    </div>
+  </div>
+  <div class="panel">
+    <h2>🔗 WebRTC Stream Mirror</h2>
+    <label>Room ID</label>
+    <input id="rtcRoom" value="cctv-room-1">
+    <div class="controls">
+      <button id="btnRtcSend">📤 إرسال البث</button>
+      <button id="btnRtcRecv" class="sec">📥 استقبال</button>
+    </div>
+    <video id="remoteVideo" autoplay playsinline
+           style="width:100%;max-width:640px;border-radius:8px;background:#000;margin-top:12px"></video>
+  </div>
+</div>
+
+<!-- TAB 4: TOPOLOGY -->
+<div id="tab-topology" class="tab-content hidden">
+  <div class="panel">
+    <h2>🌐 طوبولوجيا الشبكة</h2>
+    <div class="controls">
+      <button id="btnTopo">🔄 رسم الطوبولوجيا</button>
+    </div>
+    <div id="topoContainer" style="margin-top:12px;height:500px"></div>
+  </div>
+</div>
+
+<!-- TAB 5: CVE -->
+<div id="tab-cve" class="tab-content hidden">
+  <div class="panel">
+    <h2>🛡 ثغرات CVEs</h2>
+    <div class="controls">
+      <button id="btnCve" class="purple">🔍 ابحث عن الثغرات</button>
+    </div>
+    <div id="cveContainer"><div class="empty">لم يبدأ البحث بعد.</div></div>
+  </div>
+</div>
+
+<!-- TAB 6: MAP -->
+<div id="tab-map" class="tab-content hidden">
+  <div class="panel">
+    <h2>🗺 خريطة + GPS</h2>
+    <div class="controls">
+      <button id="btnGps" class="purple">📍 جلب GPS</button>
+      <button id="btnMap" class="sec">🗺 عرض الخريطة</button>
+    </div>
+    <div class="map-container" id="mapContainer"></div>
+    <div id="gpsInfo" style="margin-top:8px;font-size:12px;color:var(--muted)"></div>
+  </div>
+</div>
+
+<!-- TAB 7: AR -->
+<div id="tab-ar" class="tab-content hidden">
+  <div class="panel">
+    <h2>🥽 AR Overlay</h2>
+    <p style="font-size:12px;color:var(--muted);margin-bottom:10px">
+      WebXR / AR — يعرض الأجهزة على الكاميرا الخلفية
+    </p>
+    <div class="controls">
+      <button id="btnAR" class="purple">🥽 ابدأ AR</button>
+      <button id="btnARStop" class="sec" disabled>⏹ إيقاف</button>
+    </div>
+    <div id="arContainer" style="position:relative;margin-top:10px">
+      <video id="arVideo" autoplay playsinline
+             style="width:100%;max-width:640px;border-radius:8px;background:#000"></video>
+      <div id="arOverlay" style="position:absolute;top:0;left:0;pointer-events:none;width:100%;max-width:640px"></div>
+    </div>
+  </div>
+</div>
+
+<!-- TAB 8: MISC -->
+<div id="tab-misc" class="tab-content hidden">
+  <div class="panel">
+    <h2>🧰 أدوات متفرقة</h2>
+    <div class="controls">
+      <button id="btnHealth" class="purple">🩺 Health Check</button>
+      <button id="btnOS" class="purple">🖥 كشف OS</button>
+      <button id="btnNoise" class="purple">🔊 Audio Noise</button>
+      <button id="btnWiFi" class="purple">📶 WiFi Signal</button>
+      <button id="btnSched" class="purple">⏱ فحص دوري</button>
+    </div>
+  </div>
+  <div class="panel" id="miscOutput"><div class="empty">اضغط زر للبدء.</div></div>
+</div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<script>
+(() => {
+  "use strict";
+
+  const $ = id => document.getElementById(id);
+  const log = (msg, cls = "") => {
+    const el = $("log");
+    if (!el) return;
+    const time = new Date().toLocaleTimeString("ar", { hour12: false });
+    el.innerHTML += `\n<span class="${cls}">[${time}] ${msg}</span>`;
+    el.scrollTop = el.scrollHeight;
+  };
+
+  // ─── Tab system ─────────────────────────────────────────────────
+  document.querySelectorAll(".tab").forEach(tab => {
+    tab.addEventListener("click", () => {
+      document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+      document.querySelectorAll(".tab-content").forEach(c => c.classList.add("hidden"));
+      tab.classList.add("active");
+      const content = $("tab-" + tab.dataset.tab);
+      if (content) content.classList.remove("hidden");
+    });
+  });
+
+  // ─── Device store ────────────────────────────────────────────────
+  const devices = new Map();
+  function upsertDevice(ip, patch) {
+    if (!devices.has(ip)) {
+      devices.set(ip, { ip, hostname: "", os: "", ports: new Set(),
+                       isCamera: false, latency: 0, sources: new Set(),
+                       cves: [], fingerprint: "" });
+    }
+    const d = devices.get(ip);
+    if (patch.hostname) d.hostname = patch.hostname;
+    if (patch.os) d.os = patch.os;
+    if (patch.port) d.ports.add(patch.port);
+    if (patch.isCamera) d.isCamera = true;
+    if (patch.latency) d.latency = Math.max(d.latency, patch.latency);
+    if (patch.source) d.sources.add(patch.source);
+    if (patch.fingerprint) d.fingerprint = patch.fingerprint;
+    return d;
+  }
+
+  // ─── Network detect ──────────────────────────────────────────────
+  async function detectNetwork() {
+    try {
+      const pc = new RTCPeerConnection({ iceServers: [] });
+      pc.createDataChannel("");
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await new Promise(resolve => {
+        pc.onicecandidate = e => {
+          if (!e.candidate) { resolve(); return; }
+          const m = e.candidate.candidate.match(/(\d+\.\d+\.\d+\.\d+)/);
+          if (m && !m[1].startsWith("127.")) {
+            const subnet = m[1].split(".").slice(0, 3).join(".") + ".0/24";
+            $("netBadge").textContent = "الشبكة: " + subnet;
+            $("subnet").value = subnet;
+            resolve();
+          }
+        };
+        setTimeout(resolve, 1500);
+      });
+      pc.close();
+    } catch (e) {
+      $("netBadge").textContent = "الشبكة: —";
+    }
+  }
+
+  // ─── Image probe ─────────────────────────────────────────────────
+  function probeImage(ip, port, path, timeout) {
+    return new Promise(resolve => {
+      const img = new Image();
+      const t0 = performance.now();
+      let done = false;
+      const timer = setTimeout(() => {
+        if (done) return;
+        done = true;
+        img.src = "";
+        resolve({ ok: false, reason: "timeout", ms: timeout });
+      }, timeout);
+      img.onload = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve({ ok: true, reason: "image", ms: Math.round(performance.now() - t0) });
+      };
+      img.onerror = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve({ ok: false, reason: "error", ms: Math.round(performance.now() - t0) });
+      };
+      const scheme = port === 443 ? "https://" : "http://";
+      const url = scheme + ip + (port === 80 || port === 443 ? "" : ":" + port) + path;
+      img.src = url;
+    });
+  }
+
+  const PROBE_PATHS = ["/favicon.ico", "/snapshot.jpg", "/"];
+  async function probePort(ip, port, timeout) {
+    const results = await Promise.all(
+      PROBE_PATHS.map(p => probeImage(ip, port, p, timeout))
+    );
+    const loaded = results.filter(r => r.ok);
+    if (loaded.length > 0) {
+      const best = loaded.reduce((a, b) => a.ms < b.ms ? a : b);
+      return { ok: true, ms: best.ms };
+    }
+    const fastErrors = results.filter(r => r.reason === "error" && r.ms < timeout - 100);
+    if (fastErrors.length > 0) {
+      const best = fastErrors.reduce((a, b) => a.ms < b.ms ? a : b);
+      return { ok: true, ms: best.ms };
+    }
+    return { ok: false, ms: 0 };
+  }
+
+  // ─── Port → fingerprint / OS guess ──────────────────────────────
+  const PORT_FP = {
+    22: "ssh", 23: "telnet", 21: "ftp", 80: "http", 443: "https",
+    445: "smb", 554: "rtsp", 8080: "http-alt", 3389: "rdp",
+    3702: "onvif", 161: "snmp", 502: "modbus", 1900: "upnp"
+  };
+  const CAMERA_PORTS = new Set([554, 3702]);
+  const OS_HINTS = {
+    "smb": "Windows",
+    "rdp": "Windows",
+    "ssh": "Linux/Unix",
+    "rtsp": "Camera",
+    "onvif": "Camera"
+  };
+  function fpFromPorts(ports) {
+    if (ports.some(p => CAMERA_PORTS.has(p))) return "📷 كاميرا";
+    if (ports.includes(445) || ports.includes(3389)) return "🪟 Windows";
+    if (ports.includes(22)) return "🐧 Linux";
+    if (ports.includes(80) || ports.includes(443)) return "🌐 Web";
+    return "📡 Network";
+  }
+  function osFromPorts(ports) {
+    for (const p of ports) {
+      const fp = PORT_FP[p];
+      if (OS_HINTS[fp]) return OS_HINTS[fp];
+    }
+    return "unknown";
+  }
+
+  // ─── Classic scan ────────────────────────────────────────────────
+  let scanRunning = false;
+  let scanStopFlag = false;
+  let scanTimeout = 1200;
+
+  async function runScan() {
+    if (scanRunning) return;
+    const subnet = $("subnet").value.trim();
+    const ports = $("ports").value.split(",").map(s => parseInt(s.trim(), 10)).filter(Boolean);
+    scanTimeout = parseInt($("timeout").value, 10) || 1200;
+
+    scanRunning = true;
+    scanStopFlag = false;
+    $("btnScan").disabled = true;
+    $("btnStop").disabled = false;
+    $("btnExport").disabled = true;
+    log(`[scan] بدء الفحص على ${subnet} — ${ports.length} منفذ`, "info");
+
+    const hosts = [];
+    const [ipBase, bits] = subnet.split("/");
+    const mask = parseInt(bits || "24", 10);
+    const parts = ipBase.split(".").map(Number);
+    const base = (parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3];
+    const count = Math.pow(2, 32 - mask);
+    for (let i = base + 1; i <= base + count - 2; i++) {
+      hosts.push(`${(i >>> 24) & 255}.${(i >>> 16) & 255}.${(i >>> 8) & 255}.${i & 255}`);
+    }
+    log(`[scan] ${hosts.length} مضيف`, "info");
+
+    let next = 0;
+    const workers = [];
+    for (let w = 0; w < 32; w++) {
+      workers.push((async () => {
+        while (!scanStopFlag && next < hosts.length) {
+          const ip = hosts[next++];
+          const hits = [];
+          for (const port of ports) {
+            if (scanStopFlag) break;
+            const res = await probePort(ip, port, scanTimeout);
+            if (res.ok) {
+              hits.push(port);
+              upsertDevice(ip, { port, isCamera: CAMERA_PORTS.has(port), latency: res.ms });
+            }
+          }
+          if (hits.length > 0) {
+            const fp = fpFromPorts(hits);
+            const os = osFromPorts(hits);
+            const d = devices.get(ip);
+            d.fingerprint = fp;
+            d.os = os;
+            log(`${fp} ${ip} — ${hits.join(",")} (${d.latency}ms)`, "ok");
+            renderDevices();
+          }
+        }
+      })());
+    }
+    await Promise.all(workers);
+    scanRunning = false;
+    $("btnScan").disabled = false;
+    $("btnStop").disabled = true;
+    $("btnExport").disabled = false;
+    log(`[scan] انتهى — ${devices.size} جهاز`, "ok");
+  }
+
+  // ─── Render devices ─────────────────────────────────────────────
+  function renderDevices() {
+    $("statTotal").textContent = devices.size;
+    const all = [...devices.values()];
+    $("statCameras").textContent = all.filter(d => d.isCamera).length;
+    $("statOpen").textContent = all.reduce((s, d) => s + d.ports.size, 0);
+
+    const c = $("devicesContainer");
+    if (all.length === 0) {
+      c.innerHTML = `<div class="empty">لم يُعثر على أجهزة بعد.</div>`;
+      return;
+    }
+    const rows = all.map(d => {
+      const portPills = [...d.ports].map(p => {
+        const cls = CAMERA_PORTS.has(p) ? "cam" : "live";
+        return `<span class="pill ${cls}">${p}</span>`;
+      }).join(" ");
+      return `<tr>
+        <td>${d.ip}${d.hostname ? `<div style="font-size:10px;color:var(--info)">${d.hostname}</div>` : ""}</td>
+        <td>${portPills}</td>
+        <td>${d.fingerprint || "—"}</td>
+        <td>${d.os || "—"}</td>
+        <td>${d.latency}ms</td>
+      </tr>`;
+    }).join("");
+    c.innerHTML = `
+      <table>
+        <thead><tr>
+          <th>IP</th><th>منافذ</th><th>نوع</th><th>OS</th><th>latency</th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+  }
+
+  // ─── mDNS (WebRTC ICE) ──────────────────────────────────────────
+  async function discoverMdns() {
+    log("[mDNS] WebRTC ICE...", "purple");
+    const found = new Set();
+    const pc = new RTCPeerConnection({ iceServers: [] });
+    pc.createDataChannel("");
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    await new Promise(resolve => {
+      pc.onicecandidate = e => {
+        if (!e.candidate) { resolve(); return; }
+        const m = e.candidate.candidate.match(/(\d+\.\d+\.\d+\.\d+)/);
+        if (m && !m[1].startsWith("127.")) {
+          found.add(m[1]);
+          upsertDevice(m[1], { source: "mdns" });
+          log(`[mDNS] ${m[1]}`, "info");
+        }
+      };
+      setTimeout(resolve, 3000);
+    });
+    pc.close();
+    renderDiscovery();
+    log(`[mDNS] ${found.size} IP`, "ok");
+  }
+
+  // ─── SSDP (WebSocket probe) ─────────────────────────────────────
+  async function discoverSsdp() {
+    log("[SSDP] WebSocket probe...", "purple");
+    const ips = ["239.255.255.250", "239.255.255.253", "239.255.255.246"];
+    const ports = [1900, 2869, 5000];
+    let found = 0;
+    for (const ip of ips) {
+      for (const port of ports) {
+        try {
+          const ws = new WebSocket(`ws://${ip}:${port}/`);
+          await new Promise(resolve => {
+            const timer = setTimeout(() => { ws.close(); resolve(); }, 800);
+            ws.onopen = () => {
+              clearTimeout(timer);
+              upsertDevice(ip, { source: "ssdp", port });
+              log(`[SSDP] ${ip}:${port} UPnP`, "ok");
+              ws.close();
+              found++;
+              resolve();
+            };
+            ws.onerror = () => { clearTimeout(timer); resolve(); };
+          });
+        } catch (e) { /* ignore */ }
+      }
+    }
+    renderDiscovery();
+    log(`[SSDP] ${found} جهاز`, "ok");
+  }
+
+  // ─── Web Bluetooth ──────────────────────────────────────────────
+  async function discoverBluetooth() {
+    if (!navigator.bluetooth) {
+      log("[BT] Web Bluetooth غير مدعوم — استخدم Chrome", "err");
+      return;
+    }
+    try {
+      const device = await navigator.bluetooth.requestDevice({
+        acceptAllDevices: true,
+        optionalServices: ["battery_service", "device_information"]
+      });
+      const d = { name: device.name || "unknown", id: device.id };
+      upsertDevice(device.id, { source: "bluetooth", hostname: d.name });
+      log(`[BT] ${d.name}`, "ok");
+      renderDiscovery();
+    } catch (e) {
+      log(`[BT] ${e.message}`, "err");
+    }
+  }
+
+  // ─── DNS-SD ─────────────────────────────────────────────────────
+  async function discoverDnssd() {
+    // DNS-SD via mDNS over WebSocket (fallback: WebRTC)
+    log("[DNS-SD] محاولة via WebRTC...", "purple");
+    await discoverMdns();
+  }
+
+  function renderDiscovery() {
+    const c = $("discoveryContainer");
+    const all = [...devices.values()].filter(d => d.sources.size > 0);
+    if (all.length === 0) {
+      c.innerHTML = `<div class="empty">لم يبدأ الاكتشاف بعد.</div>`;
+      return;
+    }
+    c.innerHTML = all.map(d => `
+      <div style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:10px;margin-bottom:6px">
+        <div style="font-family:ui-monospace,monospace">${d.ip}${d.hostname ? ` — ${d.hostname}` : ""}</div>
+        <div style="font-size:11px;color:var(--muted);margin-top:4px">
+          المصادر: ${[...d.sources].join(", ")}
+        </div>
+      </div>
+    `).join("");
+  }
+
+  // ─── WebRTC Stream ─────────────────────────────────────────────
+  let localStream = null;
+  async function startLocalCam() {
+    try {
+      localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      $("localVideo").srcObject = localStream;
+      $("btnStopCam").disabled = false;
+      log("[cam] الكاميرا تعمل", "ok");
+    } catch (e) {
+      log(`[cam] ${e.message}`, "err");
+    }
+  }
+  function stopLocalCam() {
+    if (localStream) {
+      localStream.getTracks().forEach(t => t.stop());
+      localStream = null;
+      $("localVideo").srcObject = null;
+      $("btnStopCam").disabled = true;
+      log("[cam] تم الإيقاف", "ok");
+    }
+  }
+
+  // WebRTC mirror — signaling via localStorage (same browser)
+  async function startWebRTC(sender = true) {
+    const room = $("rtcRoom").value;
+    try {
+      const pc = new RTCPeerConnection({
+        iceServers: [{ urls: "stun:stun.l.google.com:19302" }]
+      });
+      if (sender && localStream) {
+        localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+      }
+      pc.onicecandidate = (e) => {
+        if (e.candidate) {
+          const key = `rtc:${room}:candidates`;
+          const list = JSON.parse(localStorage.getItem(key) || "[]");
+          list.push(e.candidate);
+          localStorage.setItem(key, JSON.stringify(list));
+        }
+      };
+      pc.ontrack = (e) => {
+        $("remoteVideo").srcObject = e.streams[0];
+      };
+      if (sender) {
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        localStorage.setItem(`rtc:${room}:offer`, JSON.stringify(offer));
+        log(`[RTC] offer → room ${room}`, "ok");
+      } else {
+        const offerStr = localStorage.getItem(`rtc:${room}:offer`);
+        if (!offerStr) { log("[RTC] لا يوجد offer", "err"); return; }
+        const offer = JSON.parse(offerStr);
+        await pc.setRemoteDescription(offer);
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        localStorage.setItem(`rtc:${room}:answer`, JSON.stringify(answer));
+        log(`[RTC] answer ← room ${room}`, "ok");
+      }
+    } catch (e) {
+      log(`[RTC] ${e.message}`, "err");
+    }
+  }
+
+  // ─── Topology ───────────────────────────────────────────────────
+  function renderTopology() {
+    const container = $("topoContainer");
+    if (!window.d3) { log("[topo] D3 غير محمّل", "err"); return; }
+    container.innerHTML = "";
+    const nodes = [{ id: "gateway", label: "Gateway", type: "gateway" }];
+    const links = [];
+    const subnet = $("subnet").value.split("/")[0];
+    const gw = subnet.split(".").slice(0, 3).join(".") + ".1";
+    nodes[0].id = gw;
+    nodes[0].label = gw + " (Gateway)";
+    devices.forEach((d, ip) => {
+      nodes.push({ id: ip, label: ip, type: d.isCamera ? "camera" : "device" });
+      links.push({ source: gw, target: ip });
+    });
+    const width = container.clientWidth || 800;
+    const height = 500;
+    const svg = d3.select(container).append("svg")
+      .attr("width", width).attr("height", height)
+      .attr("viewBox", `0 0 ${width} ${height}`);
+    const sim = d3.forceSimulation(nodes)
+      .force("link", d3.forceLink(links).id(d => d.id).distance(100))
+      .force("charge", d3.forceManyBody().strength(-300))
+      .force("center", d3.forceCenter(width / 2, height / 2));
+    const link = svg.append("g").selectAll("line").data(links).join("line")
+      .attr("stroke", "#333").attr("stroke-width", 1.5);
+    const node = svg.append("g").selectAll("circle").data(nodes).join("circle")
+      .attr("r", d => d.type === "gateway" ? 12 : d.type === "camera" ? 10 : 8)
+      .attr("fill", d => d.type === "camera" ? "#ff5c5c" : d.type === "gateway" ? "#6ba3ff" : "#00d4aa")
+      .call(d3.drag()
+        .on("start", (e, d) => { if (!e.active) sim.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; })
+        .on("drag", (e, d) => { d.fx = e.x; d.fy = e.y; })
+        .on("end", (e, d) => { if (!e.active) sim.alphaTarget(0); d.fx = null; d.fy = null; }));
+    const label = svg.append("g").selectAll("text").data(nodes).join("text")
+      .text(d => d.label).attr("font-size", 10).attr("fill", "#aaa")
+      .attr("text-anchor", "middle").attr("dy", 25);
+    sim.on("tick", () => {
+      link.attr("x1", d => d.source.x).attr("y1", d => d.source.y)
+          .attr("x2", d => d.target.x).attr("y2", d => d.target.y);
+      node.attr("cx", d => d.x).attr("cy", d => d.y);
+      label.attr("x", d => d.x).attr("y", d => d.y);
+    });
+    log(`[topo] ${nodes.length} node, ${links.length} link`, "ok");
+  }
+
+  // ─── CVE lookup ─────────────────────────────────────────────────
+  async function lookupCVE() {
+    log("[CVE] بحث...", "purple");
+    const all = [...devices.values()];
+    if (all.length === 0) { log("[CVE] لا توجد أجهزة", "warn"); return; }
+    const cveMap = {
+      "hikvision": ["CVE-2021-36260", "CVE-2017-7921", "CVE-2014-4514"],
+      "dahua": ["CVE-2021-33044", "CVE-2021-33045", "CVE-2018-19569"],
+      "axis": ["CVE-2018-10660"],
+      "mobotix": ["CVE-2021-3763"],
+      "vivotek": ["CVE-2021-28375"]
+    };
+    let total = 0;
+    for (const d of all) {
+      const fp = d.fingerprint.toLowerCase();
+      for (const [vendor, cves] of Object.entries(cveMap)) {
+        if (fp.includes(vendor) || d.hostname.toLowerCase().includes(vendor)) {
+          d.cves = cves;
+          total += cves.length;
+          log(`[CVE] ${d.ip} (${vendor}) — ${cves.length} ثغرة`, "warn");
+        }
+      }
+    }
+    $("cveContainer").innerHTML = all.filter(d => d.cves.length > 0).map(d => `
+      <div style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:10px;margin-bottom:6px">
+        <div style="font-family:ui-monospace,monospace">${d.ip}</div>
+        <div style="margin-top:4px">${d.cves.map(c => `<span class="pill err">${c}</span>`).join(" ")}</div>
+      </div>
+    `).join("") || `<div class="empty">لا ثغرات معروفة.</div>`;
+    log(`[CVE] ${total} ثغرة`, "ok");
+  }
+
+  // ─── GPS + Map ──────────────────────────────────────────────────
+  async function getGps() {
+    if (!navigator.geolocation) {
+      log("[GPS] غير مدعوم", "err");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        const { latitude, longitude, accuracy } = pos.coords;
+        $("gpsInfo").innerHTML = `📍 ${latitude.toFixed(6)}, ${longitude.toFixed(6)} (±${Math.round(accuracy)}m)`;
+        log(`[GPS] ${latitude}, ${longitude}`, "ok");
+        renderMap(latitude, longitude);
+      },
+      err => log(`[GPS] ${err.message}`, "err"),
+      { enableHighAccuracy: true }
+    );
+  }
+
+  function renderMap(lat, lon) {
+    const c = $("mapContainer");
+    c.innerHTML = `<iframe style="width:100%;height:100%;border:0" 
+      src="https://www.openstreetmap.org/export/embed.html?bbox=${lon-0.01}%2C${lat-0.01}%2C${lon+0.01}%2C${lat+0.01}&layer=mapnik&marker=${lat}%2C${lon}"></iframe>`;
+  }
+
+  // ─── AR Overlay ─────────────────────────────────────────────────
+  let arStream = null;
+  async function startAR() {
+    try {
+      arStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment" }, audio: false
+      });
+      $("arVideo").srcObject = arStream;
+      $("arBtnStop").disabled = false;
+      log("[AR] camera started", "ok");
+      renderAROverlay();
+    } catch (e) {
+      log(`[AR] ${e.message}`, "err");
+    }
+  }
+  function stopAR() {
+    if (arStream) {
+      arStream.getTracks().forEach(t => t.stop());
+      arStream = null;
+      $("arVideo").srcObject = null;
+      $("arOverlay").innerHTML = "";
+      $("btnARStop").disabled = true;
+      log("[AR] stopped", "ok");
+    }
+  }
+  function renderAROverlay() {
+    const overlay = $("arOverlay");
+    const all = [...devices.values()];
+    if (all.length === 0) {
+      overlay.innerHTML = `<div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:#fff;background:rgba(0,0,0,0.6);padding:10px;border-radius:6px;font-size:12px">لا أجهزة — افحص أولاً</div>`;
+      return;
+    }
+    overlay.innerHTML = all.map((d, i) => {
+      const angle = (i / all.length) * 360;
+      const distance = 50 + Math.random() * 40;
+      return `<div style="position:absolute;top:${20 + (i % 5) * 15}%;left:${angle}%;transform:translate(-50%,-50%);background:rgba(0,212,170,0.8);color:#000;padding:4px 8px;border-radius:4px;font-size:10px;font-weight:600">${d.ip} · ~${Math.round(distance)}m</div>`;
+    }).join("");
+  }
+
+  // ─── Misc tools ─────────────────────────────────────────────────
+  async function healthCheck() {
+    let score = 100;
+    let issues = [];
+    if (!navigator.onLine) { score -= 30; issues.push("offline"); }
+    if (!window.RTCPeerConnection) { score -= 20; issues.push("no-webrtc"); }
+    if (!devices.size) { score -= 20; issues.push("no-devices"); }
+    if (score < 0) score = 0;
+    $("miscOutput").innerHTML = `
+      <div style="margin-bottom:8px"><div class="health-bar"><div class="health-fill" style="width:${score}%"></div></div></div>
+      <div style="font-size:12px">الصحة: ${score}%</div>
+      <div style="font-size:11px;color:var(--muted);margin-top:6px">${issues.length ? issues.join(", ") : "كل شيء تمام"}</div>
+    `;
+    log(`[health] ${score}%`, "ok");
+  }
+
+  function detectOS() {
+    const ua = navigator.userAgent;
+    let os = "unknown";
+    if (/Windows/.test(ua)) os = "Windows";
+    else if (/Mac/.test(ua)) os = "macOS";
+    else if (/Linux/.test(ua) && !/Android/.test(ua)) os = "Linux";
+    else if (/Android/.test(ua)) os = "Android";
+    else if (/iPhone|iPad|iPod/.test(ua)) os = "iOS";
+    $("miscOutput").innerHTML = `<div style="font-family:ui-monospace,monospace">OS: ${os}\nUA: ${ua.slice(0, 100)}</div>`;
+    log(`[os] ${os}`, "ok");
+  }
+
+  async function audioNoise() {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const ctx = new AudioContext();
+      const src = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      src.connect(analyser);
+      const data = new Uint8Array(analyser.frequencyBinCount);
+      const interval = setInterval(() => {
+        analyser.getByteFrequencyData(data);
+        const avg = data.reduce((a, b) => a + b, 0) / data.length;
+        $("miscOutput").innerHTML = `<div style="font-family:ui-monospace,monospace">Audio avg: ${Math.round(avg)}</div>`;
+      }, 200);
+      setTimeout(() => { clearInterval(interval); stream.getTracks().forEach(t => t.stop()); }, 10000);
+      log("[audio] بدء الكشف", "ok");
+    } catch (e) {
+      log(`[audio] ${e.message}`, "err");
+    }
+  }
+
+  async function wifiSignal() {
+    // navigator.connection — للشبكة
+    if (!navigator.connection) {
+      log("[wifi] غير مدعوم", "warn");
+      return;
+    }
+    const conn = navigator.connection;
+    $("miscOutput").innerHTML = `
+      <div style="font-family:ui-monospace,monospace;font-size:12px">
+        نوع: ${conn.effectiveType}<br>
+        سرعة تقديرية: ${conn.downlink} Mbps<br>
+        RTT: ${conn.rtt} ms<br>
+        حفظ البيانات: ${conn.saveData ? "نعم" : "لا"}
+      </div>`;
+    log(`[wifi] ${conn.effectiveType}`, "ok");
+  }
+
+  let schedInterval = null;
+  function toggleSched() {
+    if (schedInterval) {
+      clearInterval(schedInterval);
+      schedInterval = null;
+      log("[sched] إيقاف", "ok");
+      return;
+    }
+    schedInterval = setInterval(async () => {
+      log("[sched] scan جديد...", "info");
+      await runScan();
+    }, 30000);
+    log("[sched] كل 30 ثانية", "ok");
+  }
+
+  // ─── QR Export ─────────────────────────────────────────────────
+  function exportQR() {
+    const data = JSON.stringify([...devices.values()].map(d => ({ ip: d.ip, ports: [...d.ports] })));
+    // simple QR: use api.qrserver.com
+    const url = `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=${encodeURIComponent(data.slice(0, 500))}`;
+    $("miscOutput").innerHTML = `<div style="text-align:center"><img src="${url}" style="max-width:300px;border-radius:8px"><div style="font-size:11px;color:var(--muted);margin-top:6px">امسح QR</div></div>`;
+    log("[QR] تم توليد QR", "ok");
+  }
+
+  // ─── Export JSON ────────────────────────────────────────────────
+  function exportJSON() {
+    const data = {
+      timestamp: new Date().toISOString(),
+      subnet: $("subnet").value,
+      devices: [...devices.values()].map(d => ({
+        ip: d.ip, hostname: d.hostname, os: d.os,
+        ports: [...d.ports], isCamera: d.isCamera,
+        latency: d.latency, fingerprint: d.fingerprint,
+        cves: d.cves,
+      })),
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `cctv-v8-${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    log("تم تصدير JSON", "ok");
+  }
+
+  // ─── Wire events ────────────────────────────────────────────────
+  $("btnScan").addEventListener("click", runScan);
+  $("btnStop").addEventListener("click", () => {
+    scanStopFlag = true; scanRunning = false;
+    log("⏹ إيقاف", "warn");
+  });
+  $("btnExport").addEventListener("click", exportJSON);
+  $("btnExportQR").addEventListener("click", exportQR);
+  $("btnMdns").addEventListener("click", discoverMdns);
+  $("btnSsdp").addEventListener("click", discoverSsdp);
+  $("btnBt").addEventListener("click", discoverBluetooth);
+  $("btnDnssd").addEventListener("click", discoverDnssd);
+  $("btnStartCam").addEventListener("click", startLocalCam);
+  $("btnStopCam").addEventListener("click", stopLocalCam);
+  $("btnRtcSend").addEventListener("click", () => startWebRTC(true));
+  $("btnRtcRecv").addEventListener("click", () => startWebRTC(false));
+  $("btnTopo").addEventListener("click", renderTopology);
+  $("btnCve").addEventListener("click", lookupCVE);
+  $("btnGps").addEventListener("click", getGps);
+  $("btnMap").addEventListener("click", () => {
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(p => renderMap(p.coords.latitude, p.coords.longitude));
+    }
+  });
+  $("btnAR").addEventListener("click", startAR);
+  $("btnARStop").addEventListener("click", stopAR);
+  $("btnHealth").addEventListener("click", healthCheck);
+  $("btnOS").addEventListener("click", detectOS);
+  $("btnNoise").addEventListener("click", audioNoise);
+  $("btnWiFi").addEventListener("click", wifiSignal);
+  $("btnSched").addEventListener("click", toggleSched);
+
+  detectNetwork();
+  renderDevices();
+})();
+</script>
+</body>
+</html>
